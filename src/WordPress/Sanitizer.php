@@ -48,6 +48,8 @@ class Sanitizer
         // (e.g. backtracking limit) gives empty content, not unchecked content.
         $html = preg_replace('#<script\b[^>]*>.*?</script>#is', '', $html) ?? '';
 
+        $html = self::close_unclosed_iframes($html);
+
         $allowed = wp_kses_allowed_html('post');
         $allowed['iframe'] = self::IFRAME_ATTRIBUTES;
 
@@ -99,6 +101,30 @@ class Sanitizer
                 $inside = $keep;
             } elseif ($keep) {
                 $out .= $part . '</iframe>';
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * First pass, before kses: an iframe with no `</iframe>` after it gets one right after its
+     * opening tag. WordPress 7.2's kses drops everything from an unclosed iframe to the end of
+     * the content (7.1 kept it), so the text after such an embed vanished. The result is the
+     * same "unclosed iframe is empty" the second pass applies. It only adds closing tags; kses
+     * stays the judge of what is allowed. Fail-closed: a split that fails gives ''.
+     */
+    private static function close_unclosed_iframes(string $html): string
+    {
+        $parts = preg_split('#(<iframe\b[^>]*>|</iframe\s*>)#i', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) {
+            return '';
+        }
+        $out = '';
+        foreach ($parts as $i => $part) {
+            $out .= $part;
+            if ($i % 2 === 1 && !str_starts_with($part, '</') && !self::has_closing($parts, $i + 1)) {
+                $out .= '</iframe>';
             }
         }
 

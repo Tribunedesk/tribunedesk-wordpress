@@ -2,9 +2,9 @@
 Contributors: dczarnota
 Tags: webhook, automation, content
 Requires at least: 5.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 2.8.1
+Stable tag: 2.8.2
 License: MIT
 
 Receives finished articles from Tribune Desk (ArticleWriter) and creates them in WordPress: as drafts, published or scheduled, as the site and the newsroom choose.
@@ -33,6 +33,9 @@ Features:
 3. Go to `Ustawienia → Tribune Desk`, paste the signing secret (`whsec_…`) and the CMS API token you got from Tribune Desk, pick the default author, and copy the Webhook URL into Tribune Desk Settings → Integracje.
 
 == Changelog ==
+
+= 2.8.2 =
+* WordPress 7.2: an `iframe` without `</iframe>` no longer takes the rest of the post with it. WordPress 7.2 drops everything after such an `iframe`; the plugin now closes it first, so the text after the embed stays visible.
 
 = 2.8.1 =
 * The link back to Tribune Desk is retried for more than a day, waiting longer each time (5 min, 15 min, 1 h, 3 h, 6 h, 15 h), also after a bulk publication; after a `429` it waits at least as long as Tribune Desk asks.

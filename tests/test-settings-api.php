@@ -22,6 +22,9 @@ class Test_Settings_Api extends WP_UnitTestCase
         Activator::activate();
         delete_option(PublishedUrlsClient::OPTION_API_BASE);
         delete_option(Backfill::OPTION_CURSOR);
+        // Without it the page shows the "no signing secret" error, and the tests that expect no
+        // notice-error passed only on a secret leaked from other test files (gone in WP 7.2).
+        update_option(\TribuneDesk\WordPress\RestEndpoint::OPTION_SIGNING_SECRET, TRIBUNE_DESK_TESTS_SIGNING_SECRET);
         global $wp_settings_errors;
         $wp_settings_errors = [];
         wp_set_current_user((int) self::factory()->user->create(['role' => 'administrator']));

@@ -49,6 +49,8 @@ class Test_Sanitizer extends WP_UnitTestCase
         $this->assertStringNotContainsString('evil.example', $out);
         $this->assertStringNotContainsString('<iframe', $out);
         $this->assertStringContainsString('<p>a</p>', $out);
+        // WordPress 7.2: wp_kses drops everything after an unclosed iframe.
+        $this->assertStringContainsString('<p>b</p>', $out);
     }
 
     /** An unclosed allowed embed is kept and closed; what follows it stays visible. */
