@@ -35,7 +35,7 @@ Features:
 == Changelog ==
 
 = 2.8.2 =
-* WordPress 7.2: an `iframe` without `</iframe>` no longer takes the rest of the post with it. WordPress 7.2 drops everything after such an `iframe`; the plugin now closes it first, so the text after the embed stays visible.
+* WordPress 7.2: an `iframe` without `</iframe>` no longer takes the rest of the post with it. WordPress 7.2 drops everything after such an `iframe`; the plugin now closes it first, so the text after the embed stays visible. Guide: `1-article-delivery.md#the-html-body` (embeds).
 
 = 2.8.1 =
 * The link back to Tribune Desk is retried for more than a day, waiting longer each time (5 min, 15 min, 1 h, 3 h, 6 h, 15 h), also after a bulk publication; after a `429` it waits at least as long as Tribune Desk asks.
