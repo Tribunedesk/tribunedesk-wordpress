@@ -4,7 +4,7 @@ Tags: webhook, automation, content
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 2.8.2
+Stable tag: 2.8.3
 License: MIT
 
 Receives finished articles from Tribune Desk (ArticleWriter) and creates them in WordPress: as drafts, published or scheduled, as the site and the newsroom choose.
@@ -33,6 +33,10 @@ Features:
 3. Go to `Ustawienia → Tribune Desk`, paste the signing secret (`whsec_…`) and the CMS API token you got from Tribune Desk, pick the default author, and copy the Webhook URL into Tribune Desk Settings → Integracje.
 
 == Changelog ==
+
+= 2.8.3 =
+* A library photo whose file already lies in `uploads` without an attachment (e.g. an old gallery folder) now gets the alt text and the caption of the delivery in its new attachment. Before, the attachment held only the file name as its title, while the post showed both; an attachment that already existed keeps its texts, as before. Guide: `1-article-delivery.md#the-html-body` (images in the body).
+* `wp td media fill-texts [--apply]` fills the empty alt text and caption of attachments made that way, from the first post that shows them; without `--apply` it only lists them.
 
 = 2.8.2 =
 * WordPress 7.2: an `iframe` without `</iframe>` no longer takes the rest of the post with it. WordPress 7.2 drops everything after such an `iframe`; the plugin now closes it first, so the text after the embed stays visible. Guide: `1-article-delivery.md#the-html-body` (embeds).
