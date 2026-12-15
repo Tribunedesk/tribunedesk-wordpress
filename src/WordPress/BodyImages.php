@@ -71,7 +71,8 @@ final class BodyImages
             if ($cms_id > 0) {
                 $hints['cms_attachment_id'] = $cms_id;
             }
-            $id = MediaHandler::find_existing($src, $hints);
+            // The texts go only into an attachment created for a file already in uploads (2.8.3).
+            $id = MediaHandler::find_existing($src, $hints, self::texts($alt, $caption));
         } elseif ($src !== '') {
             // No hint: only an attachment that already exists — never a new one for a file nobody pointed at.
             $id = MediaHandler::find_by_url_only($src);
@@ -127,12 +128,100 @@ final class BodyImages
         add_post_meta($id, '_source_url', $src);
         update_post_meta($id, MediaHandler::META_FROM_TD, 1);
         update_post_meta($id, MediaHandler::META_ASSET_ID, $asset_id);
-        MediaHandler::apply_metadata_to_attachment($id, [
-            'alt'     => $alt,
-            'caption' => wp_strip_all_tags($caption),
-        ]);
+        MediaHandler::apply_metadata_to_attachment($id, self::texts($alt, $caption));
 
         return $id;
+    }
+
+    /**
+     * One-off repair (2.8.3): attachments that 2.5.0–2.8.2 created for a file already in uploads
+     * (meta `_hf_from_td` without `_source_url`) got no alt and no caption, although the post
+     * shows both. Their empty fields are filled from the first post that shows the attachment
+     * (`wp-image-N`); a field that holds anything is left alone. $apply = false only reports.
+     *
+     * @return list<array{id: int, post_id: int, alt?: string, caption?: string}> attachments filled (or to fill)
+     */
+    public static function fill_missing_texts(bool $apply): array
+    {
+        global $wpdb;
+
+        $ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT p.ID FROM {$wpdb->posts} p
+             INNER JOIN {$wpdb->postmeta} td ON td.post_id = p.ID AND td.meta_key = %s
+             LEFT JOIN {$wpdb->postmeta} src ON src.post_id = p.ID AND src.meta_key = '_source_url'
+             WHERE p.post_type = 'attachment' AND p.post_mime_type LIKE %s AND src.meta_id IS NULL
+             ORDER BY p.ID ASC",
+            MediaHandler::META_FROM_TD,
+            'image/%'
+        ));
+
+        $out = [];
+        foreach (array_map('intval', is_array($ids) ? $ids : []) as $id) {
+            $missing = [
+                'alt'     => trim((string) get_post_meta($id, MediaMetaSync::META_ALT, true)) === '',
+                'caption' => trim((string) get_post_field('post_excerpt', $id)) === '',
+            ];
+            if (!$missing['alt'] && !$missing['caption']) {
+                continue;
+            }
+            $found = self::texts_in_posts($id);
+            if ($found === null) {
+                continue;
+            }
+            $texts = [];
+            foreach ($missing as $field => $empty) {
+                if ($empty && $found[$field] !== '') {
+                    $texts[$field] = $found[$field];
+                }
+            }
+            if ($texts === []) {
+                continue;
+            }
+            if ($apply) {
+                MediaHandler::apply_metadata_to_attachment($id, $texts);
+            }
+            $out[] = ['id' => $id, 'post_id' => $found['post_id']] + $texts;
+        }
+
+        return $out;
+    }
+
+    /** @return array{post_id: int, alt: string, caption: string}|null alt and caption of the attachment in the oldest post showing it */
+    private static function texts_in_posts(int $id): ?array
+    {
+        global $wpdb;
+
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT ID, post_content FROM {$wpdb->posts}
+             WHERE post_type NOT IN ('attachment', 'revision') AND post_content LIKE %s ORDER BY ID ASC",
+            '%' . $wpdb->esc_like('wp-image-' . $id) . '%'
+        ));
+        $img = '<img\b[^>]*\bwp-image-' . $id . '(?!\d)[^>]*>';
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $content = (string) $row->post_content;
+            $caption = '';
+            if (preg_match('#\[caption\b[^\]]*\]\s*(?:<a\b[^>]*>\s*)?(' . $img . ')(.*?)\[/caption\]#is', $content, $m) === 1) {
+                $tag     = $m[1];
+                $caption = trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES, 'UTF-8'));
+            } elseif (preg_match('#' . $img . '#i', $content, $m) === 1) {
+                $tag = $m[0];
+            } else {
+                continue;
+            }
+            $alt = preg_match('/\balt\s*=\s*"([^"]*)"/i', $tag, $a) === 1
+                ? trim(html_entity_decode($a[1], ENT_QUOTES, 'UTF-8'))
+                : '';
+
+            return ['post_id' => (int) $row->ID, 'alt' => $alt, 'caption' => $caption];
+        }
+
+        return null;
+    }
+
+    /** @return array{alt: string, caption: string} texts of a figure for its attachment */
+    private static function texts(string $alt, string $caption): array
+    {
+        return ['alt' => $alt, 'caption' => wp_strip_all_tags($caption)];
     }
 
     private static function log_failure(string $src, int $post_id): void

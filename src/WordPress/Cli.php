@@ -19,6 +19,9 @@ if (!defined('ABSPATH')) {
  *     wp td media add <file>            add an image as an editor would; {"cms_media_id": "…"}
  *     wp td media edit <id> <field> <value>   alt, caption, title or description
  *     wp td media delete <id>           delete an attachment as an editor would
+ *     wp td media fill-texts [--apply]  fill empty alt and caption of attachments made for files
+ *                                       already in uploads, from the posts showing them (2.8.3);
+ *                                       without --apply it only lists them
  *     wp td reset                       clear the level 4 state (cursor, versions, queues, pairs)
  *     wp td taxonomy-sync               one whole full run of categories and tags (level 3)
  */
@@ -33,6 +36,7 @@ final class Cli
         \WP_CLI::add_command('td media add', [self::class, 'media_add']);
         \WP_CLI::add_command('td media edit', [self::class, 'media_edit']);
         \WP_CLI::add_command('td media delete', [self::class, 'media_delete']);
+        \WP_CLI::add_command('td media fill-texts', [self::class, 'media_fill_texts']);
         \WP_CLI::add_command('td reset', [self::class, 'reset']);
         \WP_CLI::add_command('td taxonomy-sync', [self::class, 'taxonomy_sync']);
     }
@@ -84,6 +88,17 @@ final class Cli
     public static function media_delete(array $args): void
     {
         self::run(static fn () => DevCommands::mediaDelete((int) self::arg($args, 0)));
+    }
+
+    /**
+     * @param list<string> $args
+     * @param array<string, mixed> $assoc
+     */
+    public static function media_fill_texts(array $args, array $assoc = []): void
+    {
+        $apply  = !empty($assoc['apply']);
+        $filled = BodyImages::fill_missing_texts($apply);
+        self::json(['applied' => $apply, 'count' => count($filled), 'attachments' => $filled]);
     }
 
     public static function reset(): void

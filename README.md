@@ -430,6 +430,7 @@ wp td media inspect <id>                an attachment, as JSON, or null
 wp td media add <file>                  add an image as an editor would
 wp td media edit <id> <field> <value>   alt, caption, title or description, as an editor would
 wp td media delete <id>                 delete an attachment as an editor would
+wp td media fill-texts [--apply]        fill empty alt and caption of attachments made for files already in uploads, from the posts showing them; without --apply it only lists them
 wp td reset                             clear the level 4 state
 ```
 

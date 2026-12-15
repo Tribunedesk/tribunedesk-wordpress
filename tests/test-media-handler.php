@@ -295,6 +295,26 @@ class Test_Media_Handler extends WP_UnitTestCase
         $this->assertSame('Stary alt', get_post_meta($existing, '_wp_attachment_image_alt', true));
     }
 
+    /**
+     * 2.8.3: a file in uploads without an attachment (styl.fm: yiiGallery) got an attachment titled
+     * with the file name only. The texts of the delivery go into it, as into a downloaded file.
+     */
+    public function test_file_without_attachment_gets_texts_of_delivery(): void
+    {
+        $rel = $this->put_file_in_uploads('2026/10/galeria-yii-teksty.png');
+
+        $id = MediaHandler::set_featured_from_url($this->post_id, wp_upload_dir()['baseurl'] . '/' . $rel, 'T', [
+            'alt' => 'Nowy alt', 'caption' => 'Nowy podpis/Fot. AKPA', 'description' => 'Nowy opis', 'title' => 'Nowy tytul',
+        ]);
+
+        $this->assertIsInt($id);
+        $p = get_post($id);
+        $this->assertSame('Nowy podpis/Fot. AKPA', $p->post_excerpt);
+        $this->assertSame('Nowy opis', $p->post_content);
+        $this->assertSame('Nowy tytul', $p->post_title);
+        $this->assertSame('Nowy alt', get_post_meta($id, '_wp_attachment_image_alt', true));
+    }
+
     public function test_sideload_sets_from_td_meta(): void
     {
         $id = MediaHandler::set_featured_from_url($this->post_id, 'https://storage.tribunedesk.com/abc/result.png', 'T');

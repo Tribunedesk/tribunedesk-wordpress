@@ -144,6 +144,105 @@ class Test_Body_Images extends WP_UnitTestCase
         $this->assertSame(0, $this->attachments_count());
     }
 
+    /**
+     * 2.8.3 (styl.fm 15.12): a library photo whose file lies in uploads without an attachment
+     * (yiiGallery) became an attachment titled with the file name, without alt and caption.
+     */
+    public function test_hinted_own_file_without_attachment_gets_alt_and_caption(): void
+    {
+        $rel  = $this->put_file_in_uploads('yiiGallery/2025/02/70350/1030380.png');
+        $html = $this->figure(
+            wp_upload_dir()['baseurl'] . '/' . $rel,
+            ' data-td-asset-id="' . self::ASSET . '"',
+            'Dominika Tajner, zdjęcie archiwalne/<em>Fot. AKPA</em>'
+        );
+
+        $out = $this->convert($html);
+
+        $ids = get_posts(['post_type' => 'attachment', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']);
+        $this->assertCount(1, $ids);
+        $id = (int) $ids[0];
+        $this->assertStringContainsString('wp-image-' . $id, $out['html']);
+        $this->assertSame([], $this->http_urls);
+        $this->assertSame('Ksiądz', get_post_meta($id, '_wp_attachment_image_alt', true));
+        $this->assertSame('Dominika Tajner, zdjęcie archiwalne/Fot. AKPA', get_post($id)->post_excerpt);
+    }
+
+    public function test_hinted_existing_attachment_keeps_its_texts(): void
+    {
+        $id = $this->make_attachment('2026/10/redakcja.png');
+        $html = $this->figure(
+            wp_upload_dir()['baseurl'] . '/2026/10/redakcja.png',
+            ' data-td-asset-id="' . self::ASSET . '"',
+            'Nowy podpis'
+        );
+
+        $this->convert($html);
+
+        $this->assertSame('Stary alt', get_post_meta($id, '_wp_attachment_image_alt', true));
+        $this->assertSame('Stary podpis', get_post($id)->post_excerpt);
+    }
+
+    /** An attachment as 2.5.0–2.8.2 made it for a file in uploads: from TD, no _source_url, no texts. */
+    private function bare_attachment(string $rel): int
+    {
+        $this->put_file_in_uploads($rel);
+        $id = (int) wp_insert_attachment([
+            'post_mime_type' => 'image/png',
+            'post_title'     => pathinfo($rel, PATHINFO_FILENAME),
+            'post_status'    => 'inherit',
+        ], wp_upload_dir()['basedir'] . '/' . $rel);
+        update_post_meta($id, '_wp_attached_file', $rel);
+        update_post_meta($id, MediaHandler::META_FROM_TD, 1);
+
+        return $id;
+    }
+
+    public function test_fill_missing_texts_takes_alt_and_caption_from_the_post(): void
+    {
+        $bare = $this->bare_attachment('yiiGallery/2025/02/1/1030380.png');
+        $near = $this->bare_attachment('yiiGallery/2025/02/1/10303801.png');
+        update_post_meta($near, '_wp_attachment_image_alt', 'Alt redakcji');
+        $src  = wp_upload_dir()['baseurl'] . '/yiiGallery/2025/02/1/1030380.png';
+        $post = self::factory()->post->create([
+            'post_content' => '<p>x</p>[caption id="attachment_' . $bare . '" align="alignnone" width="1"]'
+                . '<img class="size-full wp-image-' . $bare . '" src="' . $src . '" alt="Dominika Tajner w r&oacute;żowej bluzie" width="1" height="1" />'
+                . ' Dominika Tajner, zdjęcie archiwalne/Fot. AKPA[/caption]'
+                . '<img class="size-full wp-image-' . $near . '" src="' . $src . '" alt="" />',
+        ]);
+
+        $listed = BodyImages::fill_missing_texts(false);
+        $this->assertSame('', get_post_meta($bare, '_wp_attachment_image_alt', true));
+
+        $filled = BodyImages::fill_missing_texts(true);
+
+        $this->assertSame($listed, $filled);
+        $this->assertSame([[
+            'id'      => $bare,
+            'post_id' => $post,
+            'alt'     => 'Dominika Tajner w różowej bluzie',
+            'caption' => 'Dominika Tajner, zdjęcie archiwalne/Fot. AKPA',
+        ]], $filled);
+        $this->assertSame('Dominika Tajner w różowej bluzie', get_post_meta($bare, '_wp_attachment_image_alt', true));
+        $this->assertSame('Dominika Tajner, zdjęcie archiwalne/Fot. AKPA', get_post($bare)->post_excerpt);
+        $this->assertSame('Alt redakcji', get_post_meta($near, '_wp_attachment_image_alt', true));
+        $this->assertSame([], BodyImages::fill_missing_texts(true));
+    }
+
+    public function test_fill_missing_texts_skips_downloaded_and_newsroom_attachments(): void
+    {
+        $downloaded = $this->bare_attachment('2026/10/pobrany.png');
+        update_post_meta($downloaded, '_source_url', 'https://storage.tribunedesk.com/a/result.png');
+        $newsroom = $this->make_attachment('2026/10/redakcyjny-pusty.png');
+        delete_post_meta($newsroom, '_wp_attachment_image_alt');
+        self::factory()->post->create([
+            'post_content' => '<img class="wp-image-' . $downloaded . '" alt="A" /><img class="wp-image-' . $newsroom . '" alt="B" />',
+        ]);
+
+        $this->assertSame([], BodyImages::fill_missing_texts(true));
+        $this->assertSame('', get_post_meta($newsroom, '_wp_attachment_image_alt', true));
+    }
+
     public function test_foreign_url_without_hint_untouched(): void
     {
         $html = '<p>x</p>' . $this->figure('https://obcy.example.com/a.jpg', '', 'Podpis') . '<p>y</p>';

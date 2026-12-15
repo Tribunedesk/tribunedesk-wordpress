@@ -52,7 +52,7 @@ class MediaHandler
 
         // Existing attachment: no download and no change to its texts (alt, caption, description) —
         // the newsroom may have corrected them in WP.
-        $existing = self::find_existing($image_url, $hints);
+        $existing = self::find_existing($image_url, $hints, $metadata);
         if ($existing !== null) {
             if ($asset_id !== '') {
                 update_post_meta($existing, self::META_ASSET_ID, $asset_id);
@@ -179,10 +179,13 @@ class MediaHandler
      * Looks for an attachment before anything is downloaded: (1) cms_attachment_id, (2) meta
      * _hf_asset_id, (3) a URL from our own uploads, (4) a file in uploads without an attachment — then
      * an attachment pointing at that file is created, without a copy. Null = needs downloading.
+     * $metadata goes only into an attachment created here (2.8.3: before, it got the file name
+     * only); an attachment that already existed keeps its texts — the newsroom may have corrected them.
      *
-     * @param array<string, mixed> $hints asset_id, cms_attachment_id
+     * @param array<string, mixed>  $hints    asset_id, cms_attachment_id
+     * @param array<string, string> $metadata as in apply_metadata_to_attachment()
      */
-    public static function find_existing(string $url, array $hints): ?int
+    public static function find_existing(string $url, array $hints, array $metadata = []): ?int
     {
         $asset_id = self::asset_id($hints);
         $cms_id   = isset($hints['cms_attachment_id']) ? (int) $hints['cms_attachment_id'] : 0;
@@ -229,7 +232,7 @@ class MediaHandler
             return $by_url;
         }
 
-        return self::attach_existing_file($rel);
+        return self::attach_existing_file($rel, $metadata);
     }
 
     /**
@@ -299,8 +302,12 @@ class MediaHandler
         return $rel === '' ? null : $rel;
     }
 
-    /** Attachment for a file that already lies in uploads — without copying the file. */
-    private static function attach_existing_file(string $rel): ?int
+    /**
+     * Attachment for a file that already lies in uploads — without copying the file.
+     *
+     * @param array<string, string> $metadata texts of the delivery for the new attachment
+     */
+    private static function attach_existing_file(string $rel, array $metadata): ?int
     {
         if (strpos($rel, "\0") !== false || preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', $rel) === 1) {
             return null;
@@ -334,6 +341,7 @@ class MediaHandler
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/image.php';
         wp_update_attachment_metadata($attachment_id, wp_generate_attachment_metadata($attachment_id, $abs));
+        self::apply_metadata_to_attachment($attachment_id, $metadata);
 
         return $attachment_id;
     }
