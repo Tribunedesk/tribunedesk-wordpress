@@ -219,7 +219,7 @@ class Test_Body_Images extends WP_UnitTestCase
         ]);
         $post = $this->td_post([
             'post_content' => '<p>x</p>[caption id="attachment_' . $bare . '" align="alignnone" width="1"]'
-                . '<img class="size-full wp-image-' . $bare . '" src="' . $src . '" alt="Dominika Tajner w r&oacute;żowej bluzie" width="1" height="1" />'
+                . '<img class="size-full wp-image-' . $bare . '" src="' . $src . '" alt="Dominika Tajner w r&oacute;żowej bluzie Harry&apos;ego" width="1" height="1" />'
                 . ' Dominika Tajner, zdjęcie archiwalne/Fot. AKPA[/caption]'
                 . '<img class="size-full wp-image-' . $near . '" src="' . $src . '" alt="" />',
         ]);
@@ -234,10 +234,10 @@ class Test_Body_Images extends WP_UnitTestCase
         $this->assertSame([[
             'id'      => $bare,
             'post_id' => $post,
-            'alt'     => 'Dominika Tajner w różowej bluzie',
+            'alt'     => 'Dominika Tajner w różowej bluzie Harry\'ego',
             'caption' => 'Dominika Tajner, zdjęcie archiwalne/Fot. AKPA',
         ]], $filled);
-        $this->assertSame('Dominika Tajner w różowej bluzie', get_post_meta($bare, '_wp_attachment_image_alt', true));
+        $this->assertSame('Dominika Tajner w różowej bluzie Harry\'ego', get_post_meta($bare, '_wp_attachment_image_alt', true));
         $this->assertSame('Dominika Tajner, zdjęcie archiwalne/Fot. AKPA', get_post($bare)->post_excerpt);
         $this->assertSame('Alt redakcji', get_post_meta($near, '_wp_attachment_image_alt', true));
         $this->assertSame([], BodyImages::fill_missing_texts(true));

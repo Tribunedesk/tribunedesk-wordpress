@@ -4,7 +4,7 @@ Tags: webhook, automation, content
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 2.8.4
+Stable tag: 2.8.5
 License: MIT
 
 Receives finished articles from Tribune Desk (ArticleWriter) and creates them in WordPress: as drafts, published or scheduled, as the site and the newsroom choose.
@@ -33,6 +33,9 @@ Features:
 3. Go to `Ustawienia → Tribune Desk`, paste the signing secret (`whsec_…`) and the CMS API token you got from Tribune Desk, pick the default author, and copy the Webhook URL into Tribune Desk Settings → Integracje.
 
 == Changelog ==
+
+= 2.8.5 =
+* `wp td media fill-texts` decodes HTML5 entities such as `&apos;` in the alt text and caption it copies from the post. Guide: `1-article-delivery.md#the-html-body` (images in the body).
 
 = 2.8.4 =
 * `wp td media fill-texts` reads only the Tribune Desk posts, once, in batches; on a site with hundreds of thousands of posts the 2.8.3 version, one query per attachment over every post, did not finish. Guide: `1-article-delivery.md#the-html-body` (images in the body).

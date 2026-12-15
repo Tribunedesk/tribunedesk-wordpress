@@ -246,7 +246,7 @@ final class BodyImages
             if ($id !== null && isset($wanted[$id]) && !isset($out[$id])) {
                 $out[$id] = [
                     'alt'     => self::alt_of($m[1]),
-                    'caption' => trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES, 'UTF-8')),
+                    'caption' => trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
                 ];
             }
         }
@@ -269,7 +269,7 @@ final class BodyImages
     private static function alt_of(string $tag): string
     {
         return preg_match('/\balt\s*=\s*"([^"]*)"/i', $tag, $a) === 1
-            ? trim(html_entity_decode($a[1], ENT_QUOTES, 'UTF-8'))
+            ? trim(html_entity_decode($a[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'))
             : '';
     }
 
