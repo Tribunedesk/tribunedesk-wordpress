@@ -198,18 +198,32 @@ class Test_Body_Images extends WP_UnitTestCase
         return $id;
     }
 
+    /** @param array<string, mixed> $args */
+    private function td_post(array $args): int
+    {
+        $id = self::factory()->post->create($args);
+        update_post_meta($id, '_aw_article_id', 'art-' . $id);
+
+        return $id;
+    }
+
     public function test_fill_missing_texts_takes_alt_and_caption_from_the_post(): void
     {
         $bare = $this->bare_attachment('yiiGallery/2025/02/1/1030380.png');
         $near = $this->bare_attachment('yiiGallery/2025/02/1/10303801.png');
         update_post_meta($near, '_wp_attachment_image_alt', 'Alt redakcji');
         $src  = wp_upload_dir()['baseurl'] . '/yiiGallery/2025/02/1/1030380.png';
-        $post = self::factory()->post->create([
+        // A post that is not from Tribune Desk is not read, even when it is older.
+        self::factory()->post->create([
+            'post_content' => '<img class="wp-image-' . $bare . '" alt="Obcy alt" />',
+        ]);
+        $post = $this->td_post([
             'post_content' => '<p>x</p>[caption id="attachment_' . $bare . '" align="alignnone" width="1"]'
                 . '<img class="size-full wp-image-' . $bare . '" src="' . $src . '" alt="Dominika Tajner w r&oacute;żowej bluzie" width="1" height="1" />'
                 . ' Dominika Tajner, zdjęcie archiwalne/Fot. AKPA[/caption]'
                 . '<img class="size-full wp-image-' . $near . '" src="' . $src . '" alt="" />',
         ]);
+        $this->td_post(['post_content' => '<img class="wp-image-' . $bare . '" alt="Nowszy alt" />']);
 
         $listed = BodyImages::fill_missing_texts(false);
         $this->assertSame('', get_post_meta($bare, '_wp_attachment_image_alt', true));
@@ -235,7 +249,7 @@ class Test_Body_Images extends WP_UnitTestCase
         update_post_meta($downloaded, '_source_url', 'https://storage.tribunedesk.com/a/result.png');
         $newsroom = $this->make_attachment('2026/10/redakcyjny-pusty.png');
         delete_post_meta($newsroom, '_wp_attachment_image_alt');
-        self::factory()->post->create([
+        $this->td_post([
             'post_content' => '<img class="wp-image-' . $downloaded . '" alt="A" /><img class="wp-image-' . $newsroom . '" alt="B" />',
         ]);
 

@@ -133,11 +133,16 @@ final class BodyImages
         return $id;
     }
 
+    /** Posts read per query by fill_missing_texts(). */
+    private const FILL_BATCH = 200;
+
     /**
-     * One-off repair (2.8.3): attachments that 2.5.0–2.8.2 created for a file already in uploads
-     * (meta `_hf_from_td` without `_source_url`) got no alt and no caption, although the post
-     * shows both. Their empty fields are filled from the first post that shows the attachment
-     * (`wp-image-N`); a field that holds anything is left alone. $apply = false only reports.
+     * One-off repair (2.8.3; 2.8.4 one pass): attachments that 2.5.0–2.8.2 created for a file
+     * already in uploads (meta `_hf_from_td` without `_source_url`) got no alt and no caption,
+     * although the post shows both. Their empty fields are filled from the oldest Tribune Desk
+     * post (meta `_aw_article_id`) that shows the attachment (`wp-image-N`); a field that holds
+     * anything is left alone. Only those posts are read, once: a query per attachment over every
+     * post did not finish in 5 minutes on a site with 870 000 posts. $apply = false only reports.
      *
      * @return list<array{id: int, post_id: int, alt?: string, caption?: string}> attachments filled (or to fill)
      */
@@ -155,23 +160,27 @@ final class BodyImages
             'image/%'
         ));
 
-        $out = [];
+        $missing = [];
         foreach (array_map('intval', is_array($ids) ? $ids : []) as $id) {
-            $missing = [
+            $fields = [
                 'alt'     => trim((string) get_post_meta($id, MediaMetaSync::META_ALT, true)) === '',
                 'caption' => trim((string) get_post_field('post_excerpt', $id)) === '',
             ];
-            if (!$missing['alt'] && !$missing['caption']) {
-                continue;
+            if ($fields['alt'] || $fields['caption']) {
+                $missing[$id] = $fields;
             }
-            $found = self::texts_in_posts($id);
-            if ($found === null) {
+        }
+        $found = $missing === [] ? [] : self::texts_in_td_posts($missing);
+
+        $out = [];
+        foreach ($missing as $id => $fields) {
+            if (!isset($found[$id])) {
                 continue;
             }
             $texts = [];
-            foreach ($missing as $field => $empty) {
-                if ($empty && $found[$field] !== '') {
-                    $texts[$field] = $found[$field];
+            foreach ($fields as $field => $empty) {
+                if ($empty && $found[$id][$field] !== '') {
+                    $texts[$field] = $found[$id][$field];
                 }
             }
             if ($texts === []) {
@@ -180,42 +189,88 @@ final class BodyImages
             if ($apply) {
                 MediaHandler::apply_metadata_to_attachment($id, $texts);
             }
-            $out[] = ['id' => $id, 'post_id' => $found['post_id']] + $texts;
+            $out[] = ['id' => $id, 'post_id' => $found[$id]['post_id']] + $texts;
         }
 
         return $out;
     }
 
-    /** @return array{post_id: int, alt: string, caption: string}|null alt and caption of the attachment in the oldest post showing it */
-    private static function texts_in_posts(int $id): ?array
+    /**
+     * Alt and caption of the wanted attachments in the oldest Tribune Desk post showing each.
+     *
+     * @param array<int, mixed> $wanted attachment id => anything
+     * @return array<int, array{post_id: int, alt: string, caption: string}>
+     */
+    private static function texts_in_td_posts(array $wanted): array
     {
         global $wpdb;
 
-        $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT ID, post_content FROM {$wpdb->posts}
-             WHERE post_type NOT IN ('attachment', 'revision') AND post_content LIKE %s ORDER BY ID ASC",
-            '%' . $wpdb->esc_like('wp-image-' . $id) . '%'
-        ));
-        $img = '<img\b[^>]*\bwp-image-' . $id . '(?!\d)[^>]*>';
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $content = (string) $row->post_content;
-            $caption = '';
-            if (preg_match('#\[caption\b[^\]]*\]\s*(?:<a\b[^>]*>\s*)?(' . $img . ')(.*?)\[/caption\]#is', $content, $m) === 1) {
-                $tag     = $m[1];
-                $caption = trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES, 'UTF-8'));
-            } elseif (preg_match('#' . $img . '#i', $content, $m) === 1) {
-                $tag = $m[0];
-            } else {
-                continue;
+        $found = [];
+        $after = 0;
+        do {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT p.ID, p.post_content FROM {$wpdb->posts} p
+                 INNER JOIN {$wpdb->postmeta} a ON a.post_id = p.ID AND a.meta_key = %s
+                 WHERE p.post_type NOT IN ('attachment', 'revision') AND p.ID > %d
+                 ORDER BY p.ID ASC LIMIT %d",
+                PostWriter::META_ARTICLE_ID,
+                $after,
+                self::FILL_BATCH
+            ));
+            $rows = is_array($rows) ? $rows : [];
+            foreach ($rows as $row) {
+                $after = (int) $row->ID;
+                foreach (self::images_in($wanted, (string) $row->post_content) as $id => $texts) {
+                    $found[$id] ??= ['post_id' => $after] + $texts;
+                }
             }
-            $alt = preg_match('/\balt\s*=\s*"([^"]*)"/i', $tag, $a) === 1
-                ? trim(html_entity_decode($a[1], ENT_QUOTES, 'UTF-8'))
-                : '';
+        } while (count($rows) === self::FILL_BATCH && count($found) < count($wanted));
 
-            return ['post_id' => (int) $row->ID, 'alt' => $alt, 'caption' => $caption];
+        return $found;
+    }
+
+    /**
+     * @param array<int, mixed> $wanted
+     * @return array<int, array{alt: string, caption: string}> wanted attachments shown in $content
+     */
+    private static function images_in(array $wanted, string $content): array
+    {
+        if (strpos($content, 'wp-image-') === false) {
+            return [];
+        }
+        $out = [];
+        // A [caption] block first: its image takes the caption text after it.
+        preg_match_all('#\[caption\b[^\]]*\]\s*(?:<a\b[^>]*>\s*)?(<img\b[^>]*>)(.*?)\[/caption\]#is', $content, $blocks, PREG_SET_ORDER);
+        foreach ($blocks as $m) {
+            $id = self::image_id($m[1]);
+            if ($id !== null && isset($wanted[$id]) && !isset($out[$id])) {
+                $out[$id] = [
+                    'alt'     => self::alt_of($m[1]),
+                    'caption' => trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES, 'UTF-8')),
+                ];
+            }
+        }
+        preg_match_all('#<img\b[^>]*>#i', $content, $tags);
+        foreach ($tags[0] as $tag) {
+            $id = self::image_id($tag);
+            if ($id !== null && isset($wanted[$id]) && !isset($out[$id])) {
+                $out[$id] = ['alt' => self::alt_of($tag), 'caption' => ''];
+            }
         }
 
-        return null;
+        return $out;
+    }
+
+    private static function image_id(string $tag): ?int
+    {
+        return preg_match('/\bwp-image-(\d+)(?!\d)/', $tag, $m) === 1 ? (int) $m[1] : null;
+    }
+
+    private static function alt_of(string $tag): string
+    {
+        return preg_match('/\balt\s*=\s*"([^"]*)"/i', $tag, $a) === 1
+            ? trim(html_entity_decode($a[1], ENT_QUOTES, 'UTF-8'))
+            : '';
     }
 
     /** @return array{alt: string, caption: string} texts of a figure for its attachment */
