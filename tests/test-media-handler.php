@@ -315,6 +315,18 @@ class Test_Media_Handler extends WP_UnitTestCase
         $this->assertSame('Nowy alt', get_post_meta($id, '_wp_attachment_image_alt', true));
     }
 
+    public function test_file_without_attachment_is_queued_for_link_only_with_asset_id(): void
+    {
+        $rel  = $this->put_file_in_uploads('2026/10/do-zgloszenia.png');
+        $rel2 = $this->put_file_in_uploads('2026/10/bez-assetu.png');
+
+        $with    = MediaHandler::find_existing(wp_upload_dir()['baseurl'] . '/' . $rel, ['asset_id' => '44444444-4444-4444-4444-444444444444']);
+        $without = MediaHandler::find_existing(wp_upload_dir()['baseurl'] . '/' . $rel2, []);
+
+        $this->assertSame('44444444-4444-4444-4444-444444444444', get_post_meta((int) $with, MediaHandler::META_LINK_PENDING, true));
+        $this->assertSame('', get_post_meta((int) $without, MediaHandler::META_LINK_PENDING, true));
+    }
+
     public function test_sideload_sets_from_td_meta(): void
     {
         $id = MediaHandler::set_featured_from_url($this->post_id, 'https://storage.tribunedesk.com/abc/result.png', 'T');

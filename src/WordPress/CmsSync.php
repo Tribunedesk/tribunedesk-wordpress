@@ -213,6 +213,8 @@ class CmsSync
         }
         try {
             $error = self::settle_decided();
+            $link  = self::link_pending();
+            $error = $link !== '' ? $link : $error;
             $page  = self::poll_pages();
             $error = $page !== '' ? $page : ($error !== '' ? $error : (string) get_transient(self::TRANSIENT_FILE_PROBLEM));
         } catch (\Throwable $e) {
@@ -476,6 +478,42 @@ class CmsSync
             update_option(self::OPTION_SKIPPED, array_slice($skipped, -self::MAX_SKIPPED), false);
         } else {
             self::note_file_problem(__('A file from Tribune Desk could not be downloaded after 5 attempts, so the feed moved on.', 'tribune-desk'));
+        }
+
+        return '';
+    }
+
+    /** Attachments reported to Tribune Desk per poll run (2.8.6). */
+    public const LINK_BATCH = 50;
+
+    /**
+     * Reports by /link the attachments MediaHandler made for files already in uploads (meta
+     * `_hf_link_pending`); the feed then brings their texts. A handled answer (ok, known, and the
+     * refusals link_asset settles) clears the mark; a Tribune Desk failure keeps it for the next run.
+     *
+     * @return string error message, '' when none
+     */
+    private static function link_pending(): string
+    {
+        $ids = get_posts([
+            'post_type'     => 'attachment',
+            'post_status'   => 'any',
+            'meta_key'      => MediaHandler::META_LINK_PENDING,
+            'fields'        => 'ids',
+            'numberposts'   => self::LINK_BATCH,
+            'orderby'       => 'ID',
+            'order'         => 'ASC',
+            'no_found_rows' => true,
+        ]);
+        foreach ($ids as $id) {
+            $id       = (int) $id;
+            $asset_id = (string) get_post_meta($id, MediaHandler::META_LINK_PENDING, true);
+            $result   = $asset_id !== '' ? self::link_asset($asset_id, $id, '') : true;
+            if (is_wp_error($result)) {
+                return self::failure($result);
+            }
+            // false = the attachment has no address: a retry would answer the same.
+            delete_post_meta($id, MediaHandler::META_LINK_PENDING);
         }
 
         return '';

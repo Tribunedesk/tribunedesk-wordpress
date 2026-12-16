@@ -2,9 +2,9 @@
 
 A WordPress plugin that receives finished articles from [Tribune Desk](https://tribunedesk.com) (a newsroom tool) and creates them in wp-admin, as drafts or, with **Publish immediately**, as published posts. It implements the public Tribune Desk CMS API at levels 1-4: article delivery, link back, full content and the media library.
 
-**Version:** v2.8.5
+**Version:** v2.8.6
 
-**https://updates.headlinesforge.com/wp-plugin/headlinesforge-receiver-2.8.5.zip**
+**https://updates.headlinesforge.com/wp-plugin/headlinesforge-receiver-2.8.6.zip**
 
 > Version 2.8.0 installs only updates signed by Tribune Desk (Ed25519): a package without a valid signature is refused. See the changelog in `readme.txt`.
 
@@ -77,7 +77,7 @@ A step-by-step guide for someone who has never installed a plugin by hand. Every
 
 Download **one file** from our server. You do not need a GitHub account and you **do not rename the folder**; the archive is already packed correctly:
 
-**https://updates.headlinesforge.com/wp-plugin/headlinesforge-receiver-2.8.5.zip**
+**https://updates.headlinesforge.com/wp-plugin/headlinesforge-receiver-2.8.6.zip**
 
 **Do not unpack it.** WordPress does that itself.
 
@@ -430,7 +430,7 @@ wp td media inspect <id>                an attachment, as JSON, or null
 wp td media add <file>                  add an image as an editor would
 wp td media edit <id> <field> <value>   alt, caption, title or description, as an editor would
 wp td media delete <id>                 delete an attachment as an editor would
-wp td media fill-texts [--apply]        fill empty alt and caption of attachments made for files already in uploads, from the posts showing them; without --apply it only lists them
+wp td media fill-texts [--apply]        fill empty alt and caption of attachments made for files already in uploads, from the posts showing them, and queue them for /link; without --apply it only lists them
 wp td reset                             clear the level 4 state
 ```
 

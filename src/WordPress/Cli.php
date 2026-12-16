@@ -21,7 +21,8 @@ if (!defined('ABSPATH')) {
  *     wp td media delete <id>           delete an attachment as an editor would
  *     wp td media fill-texts [--apply]  fill empty alt and caption of attachments made for files
  *                                       already in uploads, from the posts showing them (2.8.3);
- *                                       without --apply it only lists them
+ *                                       and queues them for /link, so Tribune Desk sends their
+ *                                       titles and descriptions (2.8.6); without --apply it only lists them
  *     wp td reset                       clear the level 4 state (cursor, versions, queues, pairs)
  *     wp td taxonomy-sync               one whole full run of categories and tags (level 3)
  */
@@ -98,7 +99,8 @@ final class Cli
     {
         $apply  = !empty($assoc['apply']);
         $filled = BodyImages::fill_missing_texts($apply);
-        self::json(['applied' => $apply, 'count' => count($filled), 'attachments' => $filled]);
+        $queued = MediaHandler::queue_unlinked($apply);
+        self::json(['applied' => $apply, 'count' => count($filled), 'link_queued' => $queued, 'attachments' => $filled]);
     }
 
     public static function reset(): void

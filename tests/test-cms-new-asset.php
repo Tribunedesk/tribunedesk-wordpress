@@ -167,6 +167,66 @@ class Test_Cms_New_Asset extends WP_UnitTestCase
         $this->assertSame('', $this->last_error());
     }
 
+    /** 2.8.6: an attachment made for a file already in uploads is reported by /link from cron. */
+    private function pending_attachment(string $asset): int
+    {
+        $id = (int) self::factory()->attachment->create(['post_title' => '1030380', 'post_mime_type' => 'image/png']);
+        update_post_meta($id, '_wp_attached_file', 'yiiGallery/2025/02/1030380.png');
+        update_post_meta($id, MediaHandler::META_ASSET_ID, $asset);
+        update_post_meta($id, MediaHandler::META_FROM_TD, 1);
+        update_post_meta($id, MediaHandler::META_LINK_PENDING, $asset);
+
+        return $id;
+    }
+
+    public function test_pending_link_reported_by_poll_and_cleared(): void
+    {
+        $id = $this->pending_attachment(self::ASSET);
+
+        CmsSync::run_poll();
+
+        $link = $this->bodies(self::LINK);
+        $this->assertCount(1, $link);
+        $this->assertSame((string) $id, $link[0]['cms_media_id']);
+        $this->assertSame(wp_get_attachment_url($id), $link[0]['file_url']);
+        $this->assertSame('', get_post_meta($id, MediaHandler::META_LINK_PENDING, true));
+        $this->assertSame('', $this->last_error());
+    }
+
+    public function test_pending_link_kept_when_tribune_desk_fails(): void
+    {
+        $this->routes['POST ' . self::LINK] = [503, ['code' => 'unavailable', 'message' => 'x']];
+        $id = $this->pending_attachment(self::ASSET);
+
+        CmsSync::run_poll();
+
+        $this->assertSame(self::ASSET, get_post_meta($id, MediaHandler::META_LINK_PENDING, true));
+        $this->assertNotSame('', $this->last_error());
+    }
+
+    public function test_queue_unlinked_takes_only_attachments_without_texts_from_the_feed(): void
+    {
+        $bare = (int) self::factory()->attachment->create(['post_title' => '1', 'post_mime_type' => 'image/png']);
+        update_post_meta($bare, MediaHandler::META_ASSET_ID, self::ASSET);
+        update_post_meta($bare, MediaHandler::META_FROM_TD, 1);
+        $synced = (int) self::factory()->attachment->create(['post_title' => '2', 'post_mime_type' => 'image/png']);
+        update_post_meta($synced, MediaHandler::META_ASSET_ID, self::ASSET_2);
+        update_post_meta($synced, MediaHandler::META_FROM_TD, 1);
+        update_post_meta($synced, CmsSync::META_VERSIONS, ['title' => 1]);
+        $downloaded = (int) self::factory()->attachment->create(['post_title' => '3', 'post_mime_type' => 'image/png']);
+        update_post_meta($downloaded, MediaHandler::META_ASSET_ID, '11111111-2222-4333-8444-777777777777');
+        update_post_meta($downloaded, MediaHandler::META_FROM_TD, 1);
+        update_post_meta($downloaded, '_source_url', 'https://storage.tribunedesk.com/a/result.png');
+
+        $this->assertSame(1, MediaHandler::queue_unlinked(false));
+        $this->assertSame('', get_post_meta($bare, MediaHandler::META_LINK_PENDING, true));
+        $this->assertSame(1, MediaHandler::queue_unlinked(true));
+        $this->assertSame(self::ASSET, get_post_meta($bare, MediaHandler::META_LINK_PENDING, true));
+        $this->assertSame('', get_post_meta($synced, MediaHandler::META_LINK_PENDING, true));
+        $this->assertSame('', get_post_meta($downloaded, MediaHandler::META_LINK_PENDING, true));
+        $this->assertSame(0, MediaHandler::queue_unlinked(true));
+    }
+
     public function test_signed_url_is_not_stored(): void
     {
         $this->feed([$this->asset_row()]);

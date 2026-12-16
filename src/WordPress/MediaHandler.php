@@ -13,6 +13,11 @@ class MediaHandler
     public const META_ASSET_ID = '_hf_asset_id';
     /** Attachment created by the plugin from Tribune Desk — it does not go back to Tribune Desk. */
     public const META_FROM_TD = '_hf_from_td';
+    /**
+     * Asset id of an attachment made here for a file already in uploads and not yet reported to
+     * Tribune Desk (2.8.6): CmsSync reports it by /link from cron, then the feed brings its texts.
+     */
+    public const META_LINK_PENDING = '_hf_link_pending';
 
     /**
      * The longest featured image download inside a delivery: the delivery's image budget, of
@@ -232,7 +237,44 @@ class MediaHandler
             return $by_url;
         }
 
-        return self::attach_existing_file($rel, $metadata);
+        $id = self::attach_existing_file($rel, $metadata);
+        if ($id !== null && $asset_id !== '') {
+            update_post_meta($id, self::META_LINK_PENDING, $asset_id);
+        }
+
+        return $id;
+    }
+
+    /**
+     * Queues for /link the attachments 2.5.0–2.8.5 made for files already in uploads: from Tribune
+     * Desk (`_hf_from_td`), with an asset id, without `_source_url` and without any field version
+     * from the feed, so Tribune Desk never sent their texts. $apply = false only counts them.
+     */
+    public static function queue_unlinked(bool $apply): int
+    {
+        global $wpdb;
+
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT p.ID, a.meta_value AS asset_id FROM {$wpdb->posts} p
+             INNER JOIN {$wpdb->postmeta} td ON td.post_id = p.ID AND td.meta_key = %s
+             INNER JOIN {$wpdb->postmeta} a ON a.post_id = p.ID AND a.meta_key = %s AND a.meta_value <> ''
+             LEFT JOIN {$wpdb->postmeta} src ON src.post_id = p.ID AND src.meta_key = '_source_url'
+             LEFT JOIN {$wpdb->postmeta} v ON v.post_id = p.ID AND v.meta_key = %s
+             LEFT JOIN {$wpdb->postmeta} q ON q.post_id = p.ID AND q.meta_key = %s
+             WHERE p.post_type = 'attachment' AND src.meta_id IS NULL AND v.meta_id IS NULL AND q.meta_id IS NULL",
+            self::META_FROM_TD,
+            self::META_ASSET_ID,
+            CmsSync::META_VERSIONS,
+            self::META_LINK_PENDING
+        ));
+        $rows = is_array($rows) ? $rows : [];
+        if ($apply) {
+            foreach ($rows as $row) {
+                update_post_meta((int) $row->ID, self::META_LINK_PENDING, (string) $row->asset_id);
+            }
+        }
+
+        return count($rows);
     }
 
     /**
