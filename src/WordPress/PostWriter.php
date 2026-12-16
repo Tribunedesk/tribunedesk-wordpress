@@ -235,6 +235,9 @@ class PostWriter
                 throw new \RuntimeException('wp_insert_post failed: ' . $post_id->get_error_message());
             }
 
+            // The flag went in with meta_input, before a publication inside wp_insert_post
+            // reported it; Tribune Desk knows this value, so it is not reported again.
+            SocialQueueFlag::reported((int) $post_id);
             self::adopt_body_images((int) $post_id, $body);
             self::sync_featured_image((int) $post_id, $payload, $media_deadline);
             SeoMeta::sync((int) $post_id, $payload);
@@ -257,6 +260,8 @@ class PostWriter
             // Link meta and rows follow every send, content does not (the newsroom may have changed it).
             // Rows only for a published post: a scheduled post gets them from the publish hook.
             Backlinks::store_meta((int) $existing->ID, $payload);
+            // The flag is not content: it follows every send (2.9.0), and the answer carries it.
+            self::store_social_flag((int) $existing->ID, $payload);
             if ($existing->post_status === 'publish'
                 && isset(Backlinks::meta_from_payload($payload)[Backlinks::META_SOURCES])) {
                 Backlinks::sync_rows($existing);
@@ -270,6 +275,9 @@ class PostWriter
         // wp_update_post, so it must already see the new list, not the one from the previous send.
         LinkResolver::store_links((int) $existing->ID, $links);
         Backlinks::store_meta((int) $existing->ID, $payload);
+        // The flag too: a post this save publishes is reported from inside wp_update_post, with
+        // the value the field holds at that moment (2.9.0).
+        self::store_social_flag((int) $existing->ID, $payload);
 
         $body = BodyImages::convert($html, (int) $existing->ID, $media_deadline - microtime(true));
         $html = $body['html'];
@@ -435,8 +443,30 @@ class PostWriter
         foreach (Backlinks::meta_from_payload($payload) as $key => $value) {
             $meta[$key] = wp_slash($value);
         }
+        // "Do not post on Facebook" (2.9.0): saved with the post, before a publication inside
+        // wp_insert_post reports the field to Tribune Desk.
+        $flag = SocialQueueFlag::from_delivery($payload);
+        if ($flag !== null) {
+            $meta[SocialQueueFlag::meta_key()] = $flag;
+        }
 
         return $meta;
+    }
+
+    /**
+     * Stores the delivery's `social_queue_exclude` in the configured field (2.9.0). Tribune Desk
+     * sent this value, so the change is not reported back to it by the meta hooks at shutdown.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private static function store_social_flag(int $post_id, array $payload): void
+    {
+        $flag = SocialQueueFlag::from_delivery($payload);
+        if ($flag === null) {
+            return;
+        }
+        update_post_meta($post_id, SocialQueueFlag::meta_key(), $flag);
+        SocialQueueFlag::reported($post_id);
     }
 
     /** The post of this article in the trash, if any (find_by_article_id does not see the trash). */
