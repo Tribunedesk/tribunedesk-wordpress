@@ -49,6 +49,24 @@ final class SocialQueueFlag
     }
 
     /**
+     * The value a delivery asks to store in the field (contract 3.10.0-draft, 2.9.0): '1' for
+     * `social_queue_exclude: true`, '0' for false (as the Styl.fm theme stores it). Null when the
+     * feature is off, or the delivery has no such field or it is not a boolean: the field is then
+     * left as it is (an older Tribune Desk does not send it).
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function from_delivery(array $payload): ?string
+    {
+        $value = $payload['social_queue_exclude'] ?? null;
+        if (self::meta_key() === '' || !is_bool($value)) {
+            return null;
+        }
+
+        return $value ? '1' : '0';
+    }
+
+    /**
      * A link-back item with `social_queue_exclude` added when the feature is on.
      *
      * @param array<string, mixed> $item
