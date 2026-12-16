@@ -201,7 +201,27 @@ class Test_Social_Queue_Flag_Delivery extends WP_UnitTestCase
         $answer = $this->deliver(self::UUID_A, ['social_queue_exclude' => true], '2026-12-16T10:00:00+00:00');
 
         $this->assertSame('0', $this->field_of(self::UUID_A));
+        // SkippedOlderSend answers `updated`: the contract knows no status for it (WriteResult::answer).
         $this->assertSame('updated', $answer['status']);
+    }
+
+    public function test_scheduled_post_stores_flag_and_cron_publication_reports_it(): void
+    {
+        // The Styl.fm routine: flag set in Tribune Desk, article scheduled for later.
+        $at = gmdate('Y-m-d\\TH:i:s\\Z', time() + DAY_IN_SECONDS);
+        $this->deliver(self::UUID_A, ['social_queue_exclude' => true, 'publication' => ['mode' => 'schedule', 'at' => $at]]);
+        PublishNotifier::flush_pending();
+
+        $post = $this->post_of(self::UUID_A);
+        $this->assertSame('future', $post->post_status);
+        $this->assertSame('1', $this->field_of(self::UUID_A));
+        $this->assertCount(0, $this->reports, 'A scheduled post is not reported yet.');
+
+        wp_publish_post($post->ID); // what WP-Cron does at the scheduled time
+        PublishNotifier::flush_pending();
+
+        $this->assertCount(1, $this->reports);
+        $this->assertTrue($this->reported_item()['social_queue_exclude']);
     }
 
     public function test_already_published_saves_and_answers(): void
