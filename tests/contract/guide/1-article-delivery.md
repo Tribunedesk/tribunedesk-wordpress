@@ -23,6 +23,8 @@ This is the one call Tribune Desk makes to you: when an editor clicks “Send to
 
 **Publication mode.** An editor can choose how the post is published: the optional `publication` field carries `mode` `draft` (keep it unpublished), `publish` (publish now) or `schedule` (publish at `at`, ISO 8601 in UTC). Without the field, publish as your CMS does today. A scheduled post is not public yet, so a new send of the same article updates it like a draft, and may move it to another time, back to a draft or publish it now. Never unpublish a post that is already published because of this field. A `schedule` whose `at` has already passed when it reaches you is published at once; Tribune Desk itself turns a send that is late into a `draft` before it leaves, so this is rare. Answer with `publication` (see below), so the editor sees what really happened.
 
+**Do not post on Facebook.** Since 3.10.0-draft an editor can mark an article in Tribune Desk to stay off its Facebook queue. For a newsroom where this is switched on, every delivery carries the optional `social_queue_exclude`, `true` or `false`. If your CMS has a "do not post on Facebook" field, store the value in it before the write that publishes the post, then report the stored value back: in `social_queue_exclude` of your answer (or of the read mode result) and of the link back. A delivery without the field means: leave your field alone. A CMS without such a field may ignore it.
+
 **Levels.** You do not need every field, and each level works without the ones above it. Level 1 (receive article) makes a draft post from `title`, `html`, `excerpt` and `featured_image`. Level 2 (link back) tells Tribune Desk where the post was published, so other articles can link to it: answer with `permalink`. Level 3 (full content) uses the same deliveries with more fields: internal links and the “read more” box, SEO, author, AI provenance. Level 4 (media library) reuses files your CMS already holds. Fields marked *optional* are editorial extras (social posts, alternative titles, facts) that you may use or ignore. New fields may appear in a minor version, so ignore the ones you do not know.
 
 ## Level 1 without a public endpoint: read mode
@@ -83,6 +85,7 @@ Fields marked as omitted are absent from the body, not `null`, when they do not 
 | `facebook_teasers` | optional | All teaser proposals for Facebook. |
 | `raw_facts` | optional | Facts the article was written from, one per line. |
 | `related_topics` | optional | Follow-up topics. |
+| `social_queue_exclude` | optional | `true` = do not post this article on social media (Facebook) from Tribune Desk's queue. Store it in your CMS's "do not post on Facebook" field if you have one. Omitted = leave the field alone. See *Do not post on Facebook* above. |
 
 ## The HTML body
 
