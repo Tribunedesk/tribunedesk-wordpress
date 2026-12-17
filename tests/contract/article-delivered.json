@@ -138,5 +138,6 @@
         "name": "City budget"
       }
     ]
-  }
+  },
+  "social_queue_exclude": false
 }

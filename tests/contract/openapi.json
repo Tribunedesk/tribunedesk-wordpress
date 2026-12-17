@@ -328,6 +328,18 @@
             "description": "Level 3 (full content). The chosen SEO title.",
             "title": "Seo Title"
           },
+          "social_queue_exclude": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional (editorial extras). true = do not post this article on social media (Facebook) from Tribune Desk's queue. Store it in your CMS's \"do not post on Facebook\" field if you have one; your answer and link back should then report the same value. Omitted by older Tribune Desk = leave the field alone.",
+            "title": "Social Queue Exclude"
+          },
           "taxonomy": {
             "anyOf": [
               {
@@ -3684,7 +3696,7 @@
   "info": {
     "description": "Contract between a CMS and Tribune Desk. The CMS is the client: it polls changes with a cursor (`GET /changes`) and sends its own.\n\n**Authentication:** `Authorization: Bearer tdcms_...`. A super admin issues the token for one organization with scopes `media:read`, `media:write`, `settings:read`, `settings:write`, `backfill:write`, `articles:read`, `articles:write`.\n\n**Limits:** 600 requests per minute per token (`429` with `Retry-After`).\n\n**Errors:** every error of every route has the body `ApiError` (`code`, `message`, `retry_after`).\n\nOperations marked `x-status: planned` require their scope but answer `501 not_implemented`.",
     "title": "Tribune Desk CMS API",
-    "version": "3.9.0-draft"
+    "version": "3.10.0-draft"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -49,7 +49,7 @@ These must not reach the post: `<img src="x" onerror="alert(1)">` (the attribute
 
 1. Verify the signature on the raw body (guide 1). Answer `401` only when it does not verify.
 2. Parse the body; without `article_id` or `html` answer `400`. Ignore fields you do not know.
-3. Take the lock of the article. If it is not free within about 20 seconds, answer `503`: Tribune Desk tries again.
+3. Take the lock of the article. If it is not free within about 8 seconds, answer `503`: Tribune Desk tries again (see [One time limit](#one-time-limit)).
 4. Find the post by `article_id`. A post an editor moved to the trash still counts: restore it as a draft and update it, so the article never gets a second post. If its stored `sent_at` is newer than the body's, apply nothing and answer `2xx` with the post's current state (`status` `updated`).
 5. Filter the HTML and resolve links as above.
 6. Create or update the post as the table below says, then the images, the SEO fields and the AI label.
@@ -98,11 +98,15 @@ Answer `publication` from the post as it is after the write: a draft or a post w
 
 Record the `asset_id` on the file you found or downloaded. A file you already had keeps its title, alt text, caption and description: the newsroom may have corrected them.
 
-**Download within budget.** Download only `https` addresses on a host in `image_hosts`; log a refused host and do not retry it. Inside a delivery give the featured image about 15 seconds and all body images together about 10 seconds, so the answer leaves within 30 seconds. What does not fit is saved without the image and comes from the [image retry](#background-jobs).
+**Download within budget.** Download only `https` addresses on a host in `image_hosts`; log a refused host and do not retry it. Inside a delivery give all images together about 12 seconds: body images first, then the featured image in the time that is left (see [One time limit](#one-time-limit)). What does not fit is saved without the image and comes from the [image retry](#background-jobs).
 
 **Name and describe new files.** Name the file from `filename`, or from a slug of the title cut to about 60 characters; take the extension from the URL when it is an image type, else `jpg`. Do not use the last part of the URL: Tribune Desk serves many images under the same file name. Set the title, alt text, caption and description from the image on a file you downloaded now. Mark it as coming from Tribune Desk, so that level 4 does not send it back as a new file.
 
 **Body figures.** A `figure` with exactly one `img` and `data-td-asset-id` becomes your native image with its alt text, caption and alignment (`alignleft`, `alignright`, `aligncenter`). A `figure` without `data-td-asset-id` is converted only when the file already exists in your library; never download a file nobody pointed at. A figure you do not convert stays byte for byte.
+
+## One time limit
+
+Tribune Desk waits 30 seconds for the whole answer to a delivery ([guide 1](1-article-delivery.md)). The waits of one delivery share that limit, they do not each get their own: about 8 seconds for the lock, about 12 seconds for all images, and about 5 seconds for the link back of a post the delivery makes public ([Reporting addresses](#reporting-addresses)). That is about 25 seconds, and the rest is left for your database and the answer. If you lengthen one wait, shorten another. An answer that comes too late counts as a failure: Tribune Desk sends the article again, and the second attempt finds the first one still holding the lock. The WordPress plugin uses these numbers.
 
 ## When a post becomes public
 
